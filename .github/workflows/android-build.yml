@@ -4,7 +4,7 @@ name: Android build validation
 
 on:
   push:
-    branches: [ main, feature/kokoro-japanese-female-tts ]
+    branches: [ main, feature/kokoro-japanese-female-tts, feature/voicevox-tsumugi-android ]
   workflow_dispatch:
 
 permissions:
