@@ -23,8 +23,8 @@ android {
         applicationId = "jp.hiyori.app"
         minSdk = 28
         targetSdk = 36
-        versionCode = 115
-        versionName = "0.13.66"
+        versionCode = 116
+        versionName = "0.13.67"
     }
 
     compileOptions {
