@@ -2994,8 +2994,10 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                     shouldListenAgain = false
                                     isSpeaking = false
                                     ttsEngine?.stop()
+                                    supertonicAudioPlayer.stop()
+                                    kokoroSpeech.stop()
                                     status = "連続会話を停止しました"
-                                } else if (!speakReplies || !ttsReady) {
+                                } else if (!speakReplies || (!supertonicReady && !kokoroReady)) {
                                     status = "連続会話には返事の読み上げが必要です。読み上げONと音声準備を確認してください"
                                 } else {
                                     continuousVoice = true
