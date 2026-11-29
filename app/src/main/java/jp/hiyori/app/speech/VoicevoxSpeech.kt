@@ -161,21 +161,24 @@ class VoicevoxSpeech(context: Context) {
             buffer.position(buffer.position() + 4)
             val size = buffer.int.coerceAtLeast(0)
             if (size > buffer.remaining()) break
+            val payloadStart = buffer.position()
             when (id) {
                 "fmt " -> if (size >= 16) {
-                    buffer.short // audio format
-                    channels = buffer.short.toInt()
-                    sampleRate = buffer.int
-                    buffer.int // byte rate
-                    buffer.short // block align
-                    bitsPerSample = buffer.short.toInt()
+                    val format = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+                    format.position(payloadStart)
+                    format.short // audio format
+                    channels = format.short.toInt()
+                    sampleRate = format.int
+                    format.int // byte rate
+                    format.short // block align
+                    bitsPerSample = format.short.toInt()
                 }
                 "data" -> {
-                    pcm = wav.copyOfRange(buffer.position(), buffer.position() + size)
+                    pcm = wav.copyOfRange(payloadStart, payloadStart + size)
                     break
                 }
             }
-            buffer.position(buffer.position() + size + (size and 1))
+            buffer.position(payloadStart + size + (size and 1))
         }
         require(channels == 1 && bitsPerSample == 16) { "VOICEVOXの音声形式に対応していません" }
         return WavData(sampleRate, requireNotNull(pcm) { "WAVの音声データが見つかりません" })
