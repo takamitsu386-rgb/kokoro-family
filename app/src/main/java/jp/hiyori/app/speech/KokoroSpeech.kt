@@ -113,10 +113,12 @@ class KokoroSpeech(private val context: Context) {
             cacheDirectory = context.cacheDir.absolutePath
         )
 
+        // Pixel系端末でGPU delegateの初期化だけ成功し、合成音声が無音になる場合を避けるため、
+        // まずCPUで確実に音声を生成する。CPUで初期化できない端末のみGPUを試す。
         val loaded = try {
-            TextToSpeech.create(options(Delegate.GPU))
-        } catch (_: Exception) {
             TextToSpeech.create(options(Delegate.CPU))
+        } catch (_: Exception) {
+            TextToSpeech.create(options(Delegate.GPU))
         }
         val voices = loaded.listVoices().map { it.voiceId }
             .filter { it in JAPANESE_FEMALE_VOICES }
