@@ -93,6 +93,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import jp.hiyori.app.speech.GoogleGenAiSpeech
+import jp.hiyori.app.speech.KokoroSpeech
 import com.google.mlkit.genai.texttospeech.VoiceInfo
 import jp.hiyori.app.supertonic.api.DownloadState
 import jp.hiyori.app.supertonic.api.GenerateResult
@@ -881,6 +882,41 @@ private fun HiyoriApp() {    val context = LocalContext.current
         )
     }
     val supertonicAudioPlayer = remember { SupertonicAudioPlayer() }
+    val kokoroSpeech = remember(context) { KokoroSpeech(context.applicationContext) }
+    var kokoroReady by remember { mutableStateOf(false) }
+    var kokoroDownloading by remember { mutableStateOf(false) }
+    var kokoroDownloadProgress by remember { mutableStateOf(0f) }
+    var kokoroStatus by remember { mutableStateOf("未準備です。初回だけ音声モデルの取得が必要です") }
+    var kokoroVoices by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selectedKokoroVoiceName by remember(context) {
+        mutableStateOf(
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString("kokoro_voice", KokoroSpeech.DEFAULT_VOICE) ?: KokoroSpeech.DEFAULT_VOICE
+        )
+    }
+    LaunchedEffect(kokoroSpeech) {
+        if (kokoroSpeech.hasModel()) {
+            runCatching { kokoroSpeech.initialize() }
+                .onSuccess { voices ->
+                    kokoroVoices = voices
+                    if (selectedKokoroVoiceName !in voices) {
+                        selectedKokoroVoiceName = voices.firstOrNull() ?: KokoroSpeech.DEFAULT_VOICE
+                    }
+                    kokoroReady = true
+                    kokoroStatus = "端末内の日本語女性音声を利用できます"
+                }
+                .onFailure { error ->
+                    kokoroStatus = "音声エンジンを準備できませんでした：${error.localizedMessage ?: "不明なエラー"}"
+                }
+        }
+    }
+    LaunchedEffect(selectedKokoroVoiceName) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("kokoro_voice", selectedKokoroVoiceName).apply()
+    }
+    DisposableEffect(kokoroSpeech) {
+        onDispose { kokoroSpeech.close() }
+    }
     var supertonicReady by remember { mutableStateOf(supertonicTts.isDownloaded()) }
     val googleGenAiSpeech = remember { GoogleGenAiSpeech() }
     var googleFemaleVoice by remember { mutableStateOf<VoiceInfo?>(null) }
@@ -934,8 +970,8 @@ private fun HiyoriApp() {    val context = LocalContext.current
     val speakWithSupertonic: suspend (String) -> Unit = { speechText ->
         val chunks = splitSupertonicSpeechText(speechText)
         check(chunks.isNotEmpty()) { "読み上げる文章がありません" }
-        if (googleGenAiReady && googleFemaleVoice != null) {
-            googleGenAiSpeech.speak(speechText, googleFemaleVoice!!)
+        if (kokoroReady) {
+            kokoroSpeech.speak(speechText, selectedKokoroVoiceName)
         } else {
             for (chunk in chunks) {
                 when (val generated = supertonicTts.generate(chunk, selectedSupertonicVoice)) {
@@ -1131,6 +1167,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
             }
             ttsEngine?.stop()
             supertonicAudioPlayer.stop()
+            kokoroSpeech.stop()
             isSpeaking = false
             continuousVoice = false
             shouldListenAgain = false
@@ -1245,13 +1282,13 @@ private fun HiyoriApp() {    val context = LocalContext.current
 
     // 起動時の挨拶は、音声エンジンの準備ができたときに一度だけ再生する。
     // マイクや音声認識は自動で開始しない。
-    LaunchedEffect(ttsReady, supertonicReady, googleGenAiReady, googleFemaleVoice, selectedSupertonicVoiceName, speakReplies, ttsEngine) {
-        if ((ttsReady || supertonicReady || googleGenAiReady) && !startupGreetingHandled) {
+    LaunchedEffect(ttsReady, supertonicReady, kokoroReady, googleGenAiReady, googleFemaleVoice, selectedSupertonicVoiceName, speakReplies, ttsEngine) {
+        if ((ttsReady || supertonicReady || kokoroReady || googleGenAiReady) && !startupGreetingHandled) {
             startupGreetingHandled = true
             if (speakReplies) {
                 val safeCharacterName = truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }
                 val greeting = safeCharacterName + "です。こんにちは。今日は何をお話ししましょうか？"
-                val result = if (supertonicReady || googleGenAiReady) {
+                val result = if (kokoroReady || supertonicReady) {
                     runCatching {
                         isSpeaking = true
                         speakWithSupertonic(greeting)
@@ -1324,7 +1361,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                         val reply = ChatMessage(nextId++.toInt(), response, false)
                                                         messages.add(reply)
                                                         val replySaved = persistMessages()
-                                                        if ((ttsReady || supertonicReady || googleGenAiReady) && speakReplies && !suppressNextReplySpeech) {
+                                                        if ((ttsReady || supertonicReady || kokoroReady || googleGenAiReady) && speakReplies && !suppressNextReplySpeech) {
                                                             val speechText = prepareSpeechText(response)
                                                                 .ifBlank { "返事を画面に表示しました。内容を確認してください。" }
                                                             val speechResult = if (supertonicReady || googleGenAiReady) {
@@ -1349,7 +1386,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                             }
                                                         } else {
                                                             if (suppressNextReplySpeech) suppressNextReplySpeech = false
-                                                            status = if (speakReplies && !ttsReady && !supertonicReady && !googleGenAiReady) {
+                                                            status = if (speakReplies && !ttsReady && !supertonicReady && !kokoroReady && !googleGenAiReady) {
                                                                 continuousVoice = false
                                                                 shouldListenAgain = false
                                                                 "返事は届きましたが、日本語の読み上げ音声が準備できていません。連続会話を停止しました。Androidのテキスト読み上げ設定を確認してください"
@@ -2040,7 +2077,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                 }
                             }
                         },
-                        enabled = (ttsReady || supertonicReady || googleGenAiReady) && !continuousVoice && !isGenerating && !isListening && !isSpeaking
+                        enabled = (ttsReady || supertonicReady || kokoroReady || googleGenAiReady) && !continuousVoice && !isGenerating && !isListening && !isSpeaking
                     ) { Text("声を試す") }
                     OutlinedButton(
                         onClick = {
@@ -2057,12 +2094,13 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             if (isListening) discardNextSpeechResult = true
                             ttsEngine?.stop()
                             supertonicAudioPlayer.stop()
+                            kokoroSpeech.stop()
                             continuousVoice = false
                             shouldListenAgain = false
                             isSpeaking = false
                             status = "読み上げと連続会話を停止しました"
                         },
-                        enabled = ttsReady || supertonicReady || googleGenAiReady
+                        enabled = ttsReady || supertonicReady || kokoroReady || googleGenAiReady
                     ) { Text("読み上げ停止") }
                     OutlinedButton(
                         onClick = {
@@ -2082,6 +2120,83 @@ private fun HiyoriApp() {    val context = LocalContext.current
                         },
                         enabled = !isGenerating
                     ) { Text("AI状態確認") }
+                }
+
+                Text(
+                    "ひよりちゃんの日本語女性音声（端末内AI・無料）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)
+                )
+                Text(
+                    kokoroStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!kokoroReady) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                kokoroDownloading = true
+                                kokoroDownloadProgress = 0f
+                                kokoroStatus = "音声モデルを準備しています…"
+                                try {
+                                    kokoroSpeech.downloadModel { downloaded, total ->
+                                        Handler(Looper.getMainLooper()).post {
+                                            kokoroDownloadProgress = if (total > 0L) {
+                                                (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                            } else 0f
+                                            val doneMb = downloaded / (1024 * 1024)
+                                            val totalMb = total / (1024 * 1024)
+                                            kokoroStatus = if (total > 0L) {
+                                                "音声モデルを取得中：${doneMb}MB / ${totalMb}MB"
+                                            } else {
+                                                "音声モデルを取得中：${doneMb}MB"
+                                            }
+                                        }
+                                    }
+                                    kokoroVoices = kokoroSpeech.initialize()
+                                    if (selectedKokoroVoiceName !in kokoroVoices) {
+                                        selectedKokoroVoiceName = kokoroVoices.firstOrNull() ?: KokoroSpeech.DEFAULT_VOICE
+                                    }
+                                    kokoroReady = true
+                                    kokoroDownloadProgress = 1f
+                                    kokoroStatus = "準備できました。日本語女性音声を選べます"
+                                    status = "ひよりちゃんの端末内音声の準備ができました"
+                                } catch (error: Exception) {
+                                    kokoroStatus = "準備に失敗しました：${error.localizedMessage ?: "通信状態を確認してください"}"
+                                    status = kokoroStatus
+                                } finally {
+                                    kokoroDownloading = false
+                                }
+                            }
+                        },
+                        enabled = !kokoroDownloading && !isGenerating && !isSpeaking
+                    ) {
+                        Text(if (kokoroDownloading) "音声を準備中…" else "日本語女性音声を準備する")
+                    }
+                    if (kokoroDownloading) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = kokoroDownloadProgress,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Text(
+                        "初回のみ数百MBの取得が必要です。取得後は通信なしで使えます。",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    kokoroVoices.forEach { voiceId ->
+                        OutlinedButton(
+                            onClick = {
+                                selectedKokoroVoiceName = voiceId
+                                status = "日本語女性音声を切り替えました。「声を試す」で確認できます"
+                            },
+                            enabled = !isSpeaking && !continuousVoice,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text((if (selectedKokoroVoiceName == voiceId) "✓ " else "") + voiceId)
+                        }
+                    }
                 }
 
                 Text(
