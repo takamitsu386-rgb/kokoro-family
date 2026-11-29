@@ -892,6 +892,16 @@ private fun HiyoriApp() {    val context = LocalContext.current
                 .getString("kokoro_voice", KokoroSpeech.DEFAULT_VOICE) ?: KokoroSpeech.DEFAULT_VOICE
         )
     }
+    var selectedSpeechEngine by remember(context) {
+        mutableStateOf(
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString("speech_engine", "kokoro") ?: "kokoro"
+        )
+    }
+    LaunchedEffect(selectedSpeechEngine) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString("speech_engine", selectedSpeechEngine).apply()
+    }
     LaunchedEffect(kokoroSpeech) {
         if (kokoroSpeech.hasModel()) {
             runCatching { kokoroSpeech.initialize() }
@@ -938,9 +948,11 @@ private fun HiyoriApp() {    val context = LocalContext.current
     val speakWithSupertonic: suspend (String) -> Unit = { speechText ->
         val chunks = splitSupertonicSpeechText(speechText)
         check(chunks.isNotEmpty()) { "読み上げる文章がありません" }
-        if (kokoroReady) {
+        if (selectedSpeechEngine == "kokoro") {
+            check(kokoroReady) { "Kokoro音声の準備ができていません" }
             kokoroSpeech.speak(speechText, selectedKokoroVoiceName)
         } else {
+            check(supertonicReady) { "Supertonic音声の準備ができていません" }
             for (chunk in chunks) {
                 when (val generated = supertonicTts.generate(chunk, selectedSupertonicVoice)) {
                     is GenerateResult.Success -> supertonicAudioPlayer.play(generated.wav)
@@ -2082,6 +2094,26 @@ private fun HiyoriApp() {    val context = LocalContext.current
                     ) { Text("AI状態確認") }
                 }
 
+                Text(
+                    "読み上げエンジンを選ぶ（女性音声）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 4.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { selectedSpeechEngine = "kokoro" },
+                        enabled = !isSpeaking && !continuousVoice && !isGenerating,
+                        modifier = Modifier.weight(1f)
+                    ) { Text((if (selectedSpeechEngine == "kokoro") "✓ " else "") + "Kokoro") }
+                    OutlinedButton(
+                        onClick = { selectedSpeechEngine = "supertonic" },
+                        enabled = !isSpeaking && !continuousVoice && !isGenerating,
+                        modifier = Modifier.weight(1f)
+                    ) { Text((if (selectedSpeechEngine == "supertonic") "✓ " else "") + "Supertonic") }
+                }
                 Text(
                     "ひよりちゃんの日本語女性音声（端末内AI・無料）",
                     style = MaterialTheme.typography.bodyMedium,
