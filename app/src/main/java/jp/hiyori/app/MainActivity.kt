@@ -1251,7 +1251,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
     // 起動時の挨拶は、音声エンジンの準備ができたときに一度だけ再生する。
     // マイクや音声認識は自動で開始しない。
     LaunchedEffect(ttsReady, supertonicReady, kokoroReady, selectedSupertonicVoiceName, speakReplies, ttsEngine) {
-        if ((ttsReady || supertonicReady || kokoroReady) && !startupGreetingHandled) {
+        if ((supertonicReady || kokoroReady) && !startupGreetingHandled) {
             startupGreetingHandled = true
             if (speakReplies) {
                 val safeCharacterName = truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }
@@ -1329,7 +1329,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                         val reply = ChatMessage(nextId++.toInt(), response, false)
                                                         messages.add(reply)
                                                         val replySaved = persistMessages()
-                                                        if ((ttsReady || supertonicReady || kokoroReady) && speakReplies && !suppressNextReplySpeech) {
+                                                        if ((supertonicReady || kokoroReady) && speakReplies && !suppressNextReplySpeech) {
                                                             val speechText = prepareSpeechText(response)
                                                                 .ifBlank { "返事を画面に表示しました。内容を確認してください。" }
                                                             val speechResult = if (supertonicReady) {
@@ -1354,7 +1354,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                             }
                                                         } else {
                                                             if (suppressNextReplySpeech) suppressNextReplySpeech = false
-                                                            status = if (speakReplies && !ttsReady && !supertonicReady && !kokoroReady) {
+                                                            status = if (speakReplies && !supertonicReady && !kokoroReady) {
                                                                 continuousVoice = false
                                                                 shouldListenAgain = false
                                                                 "返事は届きましたが、日本語の読み上げ音声が準備できていません。連続会話を停止しました。Androidのテキスト読み上げ設定を確認してください"
@@ -2045,17 +2045,8 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                 }
                             }
                         },
-                        enabled = (ttsReady || supertonicReady || kokoroReady) && !continuousVoice && !isGenerating && !isListening && !isSpeaking
+                        enabled = (supertonicReady || kokoroReady) && !continuousVoice && !isGenerating && !isListening && !isSpeaking
                     ) { Text("声を試す") }
-                    OutlinedButton(
-                        onClick = {
-                            try {
-                                context.startActivity(Intent("com.android.settings.TTS_SETTINGS"))
-                            } catch (_: ActivityNotFoundException) {
-                                status = "この端末では読み上げ設定を開けませんでした"
-                            }
-                        }
-                    ) { Text("声の設定") }
                     OutlinedButton(
                         onClick = {
                             if (isGenerating) suppressNextReplySpeech = true
@@ -2068,7 +2059,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             isSpeaking = false
                             status = "読み上げと連続会話を停止しました"
                         },
-                        enabled = ttsReady || supertonicReady || kokoroReady
+                        enabled = supertonicReady || kokoroReady
                     ) { Text("読み上げ停止") }
                     OutlinedButton(
                         onClick = {
@@ -2163,36 +2154,6 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text((if (selectedKokoroVoiceName == voiceId) "✓ " else "") + voiceId)
-                        }
-                    }
-                }
-
-                Text(
-                    "日本語の声（端末の読み上げエンジン）",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                )
-                if (japaneseVoices.isEmpty()) {
-                    Text(
-                        "選べる日本語音声がありません。Androidの「声の設定」で音声を追加できる場合があります。",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                } else {
-                    japaneseVoices.forEach { voice ->
-                        OutlinedButton(
-                            onClick = {
-                                selectedVoiceName = voice.name
-                                val result = runCatching { ttsEngine?.setVoice(voice) }.getOrNull()
-                                status = if (result == TextToSpeech.SUCCESS) {
-                                    "声を切り替えました。「声を試す」で確認してください"
-                                } else {
-                                    "この音声に切り替えられませんでした"
-                                }
-                            },
-                            enabled = ttsReady && !isSpeaking && !continuousVoice,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text((if (selectedVoiceName == voice.name) "✓ " else "") + voice.name.replace('_', ' ') + if (voice.isNetworkConnectionRequired) "（通信が必要）" else "（端末内）")
                         }
                     }
                 }
