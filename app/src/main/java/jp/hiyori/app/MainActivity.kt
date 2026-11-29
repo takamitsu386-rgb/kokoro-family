@@ -1351,6 +1351,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                                 status = "返事は届きましたが、音声の再生に失敗しました"
                                                             } else {
                                                                 status = if (responseWasTruncated) "返事が届きました（長文のため末尾を省略しました）" else "${truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }}から返事が届きました"
+                                                                if (continuousVoice) shouldListenAgain = true
                                                             }
                                                         } else {
                                                             if (suppressNextReplySpeech) suppressNextReplySpeech = false
