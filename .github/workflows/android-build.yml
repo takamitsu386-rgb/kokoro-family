@@ -1,5 +1,5 @@
 name: Android build validation
-# Keep the Kokoro experiment branch covered by the same build checks.
+# Build checks for the Kokoro and VOICEVOX speech-engine experiments.
 # Revalidate after speech playback and stop-flow updates.
 
 on:
