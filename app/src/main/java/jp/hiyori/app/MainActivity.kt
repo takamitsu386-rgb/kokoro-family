@@ -1350,7 +1350,11 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                                     speakWithSupertonic(speechText)
                                                                     isSpeaking = false
                                                                     TextToSpeech.SUCCESS
-                                                                }.getOrDefault(TextToSpeech.ERROR)
+                                                                }.getOrElse { error ->
+                                                                    isSpeaking = false
+                                                                    status = "音声エラー: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                                                                    TextToSpeech.ERROR
+                                                                }
                                                             } else {
                                                                 ttsEngine?.let { engine ->
                                                                     speakTextInChunks(engine, speechText, "hiyori_reply_${reply.id}")
