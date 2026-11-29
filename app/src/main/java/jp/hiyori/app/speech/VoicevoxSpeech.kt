@@ -70,9 +70,9 @@ class VoicevoxSpeech(context: Context) {
         ZipInputStream(appContext.resources.openRawResource(dictionaryZipId)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val output = File(dictionary, entry.name).canonicalFile
-                require(output.path.startsWith(dictionary.canonicalPath + File.separator) ||
-                    output == dictionary.canonicalFile) { "辞書ファイルのパスが不正です" }
+                val output = File(appContext.filesDir, entry.name).canonicalFile
+                require(output.path.startsWith(appContext.filesDir.canonicalPath + File.separator) ||
+                    output == appContext.filesDir.canonicalFile) { "辞書ファイルのパスが不正です" }
                 if (entry.isDirectory) {
                     output.mkdirs()
                 } else {
@@ -188,6 +188,6 @@ class VoicevoxSpeech(context: Context) {
         private const val TSUMUGI_STYLE_ID = 8
         private const val SAMPLE_RATE = 24000
         private const val MODEL_FILE = "voicevox_tsumugi.vvm"
-        private const val DICTIONARY_DIR = "voicevox_open_jtalk"
+        private const val DICTIONARY_DIR = "open_jtalk_dict"
     }
 }
