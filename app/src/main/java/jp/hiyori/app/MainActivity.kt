@@ -977,7 +977,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
             }
             "voicevox" -> {
                 check(voicevoxReady) { "VOICEVOX音声の準備ができていません" }
-                voicevoxSpeech.speak(speechText)
+                for (chunk in chunks) voicevoxSpeech.speak(chunk)
             }
             else -> {
                 check(supertonicReady) { "Supertonic音声の準備ができていません" }
