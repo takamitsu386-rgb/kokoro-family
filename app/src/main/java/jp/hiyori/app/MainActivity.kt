@@ -89,6 +89,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -1325,10 +1326,19 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                     featureStatus = model.checkStatus()
                                                 }
         
+                                                if (featureStatus == FeatureStatus.DOWNLOADING) {
+                                                    status = "端末内AIの準備が進んでいます。完了するまで確認します"
+                                                    repeat(60) {
+                                                        delay(2000)
+                                                        featureStatus = model.checkStatus()
+                                                        if (featureStatus != FeatureStatus.DOWNLOADING) return@repeat
+                                                    }
+                                                }
+
                                                 if (featureStatus != FeatureStatus.AVAILABLE) {
                                                     status = when (featureStatus) {
-                                                        FeatureStatus.DOWNLOADING -> "端末内AIは準備中です。送信した文章は履歴に保存されています。準備完了後、最後の文章を再送信してください"
-                                                        else -> "端末内AIを利用できません。送信した文章は履歴に保存されています。AICoreの更新・モデルの準備状態を確認して再送信してください"
+                                                        FeatureStatus.DOWNLOADING -> "端末内AIはまだ準備中です。送信した文章は履歴に保存されています。少し時間をおいてから再送信してください"
+                                                        else -> "端末内AIを利用できません。送信した文章は履歴に保存されています。AICoreの状態を確認して再送信してください"
                                                     }
                                                     continuousVoice = false
                                                     shouldListenAgain = false
