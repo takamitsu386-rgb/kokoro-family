@@ -2039,9 +2039,14 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                 scope.launch {
                                     isSpeaking = true
                                     status = "自然な声を試しています"
-                                    val ok = runCatching { speakWithSupertonic(previewText) }.isSuccess
+                                    val previewAttempt = runCatching { speakWithSupertonic(previewText) }
                                     isSpeaking = false
-                                    status = if (ok) "自然な声の試聴が終わりました" else "自然な声を再生できませんでした"
+                                    status = previewAttempt.fold(
+                                        onSuccess = { "自然な声の試聴が終わりました" },
+                                        onFailure = { error ->
+                                            "音声エラー：${error.localizedMessage ?: error.javaClass.simpleName}"
+                                        }
+                                    )
                                 }
                             } else {
                                 val previewResult = ttsEngine?.speak(
