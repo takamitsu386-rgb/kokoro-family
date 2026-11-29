@@ -18,6 +18,7 @@ class SupertonicAudioPlayer {
         val minBuffer = AudioTrack.getMinBufferSize(
             44100, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
+        check(minBuffer > 0) { "この端末では音声を再生できません（AudioTrack: $minBuffer）" }
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -32,17 +33,26 @@ class SupertonicAudioPlayer {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(maxOf(minBuffer, pcm.size))
-            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(maxOf(minBuffer, 8192))
+            .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
+        check(track.state == AudioTrack.STATE_INITIALIZED) {
+            track.release()
+            "音声を再生できませんでした（AudioTrack初期化失敗）"
+        }
         activeTrack = track
         try {
-            val written = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
-            check(written == pcm.size) { "音声データを再生キューに渡せませんでした" }
             track.play()
+            var offset = 0
+            while (offset < pcm.size) {
+                val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_BLOCKING)
+                check(written > 0) { "音声データを再生機器に渡せませんでした（$written）" }
+                offset += written
+            }
             while (track.playbackHeadPosition < sampleCount && track.playState == AudioTrack.PLAYSTATE_PLAYING) {
                 delay(20)
             }
+            check(track.playbackHeadPosition >= sampleCount) { "音声の再生が完了しませんでした" }
         } finally {
             if (activeTrack === track) activeTrack = null
             runCatching { track.stop() }

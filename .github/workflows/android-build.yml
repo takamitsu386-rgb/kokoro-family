@@ -1,8 +1,10 @@
 name: Android build validation
+# Keep the Kokoro experiment branch covered by the same build checks.
+# Revalidate after speech playback and stop-flow updates.
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/kokoro-japanese-female-tts ]
   workflow_dispatch:
 
 permissions:
