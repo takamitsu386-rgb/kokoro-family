@@ -44,9 +44,10 @@ class VoicevoxSpeech(context: Context) {
         val query = engine.createAudioQuery(text, TSUMUGI_STYLE_ID)
         query.outputSamplingRate = SAMPLE_RATE
         query.outputStereo = false
-        // Slightly lift the voice and make phrasing more expressive without extreme processing.
-        query.pitchScale = 0.05
-        query.intonationScale = 1.15
+        // A restrained pitch lift keeps the youthful tone without making it overly high.
+        // A slightly narrower intonation range gives the character a calmer delivery.
+        query.pitchScale = 0.02
+        query.intonationScale = 0.95
         val wav = engine.synthesis(query, TSUMUGI_STYLE_ID).perform()
         playWav(wav)
     }
