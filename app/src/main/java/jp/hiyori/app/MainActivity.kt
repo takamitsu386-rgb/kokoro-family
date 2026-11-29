@@ -1354,7 +1354,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                             }
                                                         } else {
                                                             if (suppressNextReplySpeech) suppressNextReplySpeech = false
-                                                            status = if (speakReplies && !ttsReady && !supertonicReady && !kokoroReady && !googleGenAiReady) {
+                                                            status = if (speakReplies && !ttsReady && !supertonicReady && !kokoroReady) {
                                                                 continuousVoice = false
                                                                 shouldListenAgain = false
                                                                 "返事は届きましたが、日本語の読み上げ音声が準備できていません。連続会話を停止しました。Androidのテキスト読み上げ設定を確認してください"
