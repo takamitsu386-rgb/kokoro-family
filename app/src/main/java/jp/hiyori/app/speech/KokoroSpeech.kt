@@ -127,8 +127,10 @@ class KokoroSpeech(private val context: Context) {
 
     suspend fun speak(text: String, voiceId: String = DEFAULT_VOICE) = withContext(Dispatchers.IO) {
         require(voiceId in JAPANESE_FEMALE_VOICES) { "選択できない音声です" }
+        stopRequested.set(false)
         val activeEngine = engine ?: error("音声エンジンが準備できていません")
         val result = activeEngine.synthesize(text, SynthesisOptions(voiceId = voiceId))
+        check(!stopRequested.get()) { "読み上げを停止しました" }
         check(result.samples.isNotEmpty()) { "音声を作成できませんでした" }
         play(result.samples, result.sampleRateHz)
     }
@@ -152,7 +154,6 @@ class KokoroSpeech(private val context: Context) {
     }
 
     private fun play(samples: FloatArray, sampleRateHz: Int) {
-        stopRequested.set(false)
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
