@@ -1328,10 +1328,10 @@ private fun HiyoriApp() {    val context = LocalContext.current
         
                                                 if (featureStatus == FeatureStatus.DOWNLOADING) {
                                                     status = "端末内AIの準備が進んでいます。完了するまで確認します"
-                                                    repeat(60) {
+                                                    for (attempt in 0 until 60) {
                                                         delay(2000)
                                                         featureStatus = model.checkStatus()
-                                                        if (featureStatus != FeatureStatus.DOWNLOADING) return@repeat
+                                                        if (featureStatus != FeatureStatus.DOWNLOADING) break
                                                     }
                                                 }
 
