@@ -1250,7 +1250,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
 
     // 起動時の挨拶は、音声エンジンの準備ができたときに一度だけ再生する。
     // マイクや音声認識は自動で開始しない。
-    LaunchedEffect(ttsReady, supertonicReady, kokoroReady, selectedSupertonicVoiceName, speakReplies, ttsEngine) {
+    LaunchedEffect(supertonicReady, kokoroReady, selectedSupertonicVoiceName, speakReplies) {
         if ((supertonicReady || kokoroReady) && !startupGreetingHandled) {
             startupGreetingHandled = true
             if (speakReplies) {
@@ -1332,7 +1332,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                         if ((supertonicReady || kokoroReady) && speakReplies && !suppressNextReplySpeech) {
                                                             val speechText = prepareSpeechText(response)
                                                                 .ifBlank { "返事を画面に表示しました。内容を確認してください。" }
-                                                            val speechResult = if (supertonicReady) {
+                                                            val speechResult = if (kokoroReady || supertonicReady) {
                                                                 runCatching {
                                                                     isSpeaking = true
                                                                     speakWithSupertonic(speechText)
@@ -2022,7 +2022,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             val previewText = voicePreviewText.trim().ifBlank {
                                 "こんにちは。${truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }}です。これからよろしくね。"
                             }
-                            if (supertonicReady) {
+                            if (kokoroReady || supertonicReady) {
                                 scope.launch {
                                     isSpeaking = true
                                     status = "自然な声を試しています"
@@ -2884,7 +2884,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                 val speechText = prepareSpeechText(message.text)
                                                     .ifBlank { "返事を画面に表示しました。内容を確認してください。" }
                                                 scope.launch {
-                                                    if (supertonicReady) {
+                                                    if (kokoroReady || supertonicReady) {
                                                         isSpeaking = true
                                                         status = "自然な声で読み上げています"
                                                         val ok = runCatching { speakWithSupertonic(speechText) }.isSuccess
@@ -2904,7 +2904,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                     }
                                                 }
                                             },
-                                            enabled = (ttsReady || supertonicReady) && !continuousVoice,
+                                            enabled = (kokoroReady || supertonicReady) && !continuousVoice,
                                             modifier = Modifier.padding(top = 0.dp)
                                         ) {
                                             Text("読み上げ", style = MaterialTheme.typography.labelSmall)
