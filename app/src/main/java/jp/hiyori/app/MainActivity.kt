@@ -94,6 +94,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import jp.hiyori.app.speech.KokoroSpeech
+import jp.hiyori.app.speech.VoicevoxSpeech
 import jp.hiyori.app.supertonic.api.DownloadState
 import jp.hiyori.app.supertonic.api.GenerateResult
 import jp.hiyori.app.supertonic.api.SupertonicConfig
@@ -882,6 +883,9 @@ private fun HiyoriApp() {    val context = LocalContext.current
     }
     val supertonicAudioPlayer = remember { SupertonicAudioPlayer() }
     val kokoroSpeech = remember(context) { KokoroSpeech(context.applicationContext) }
+    val voicevoxSpeech = remember(context) { VoicevoxSpeech(context.applicationContext) }
+    var voicevoxReady by remember { mutableStateOf(false) }
+    var voicevoxStatus by remember { mutableStateOf("未準備です") }
     var kokoroReady by remember { mutableStateOf(false) }
     var kokoroDownloading by remember { mutableStateOf(false) }
     var kokoroDownloadProgress by remember { mutableStateOf(0f) }
@@ -902,6 +906,17 @@ private fun HiyoriApp() {    val context = LocalContext.current
     LaunchedEffect(selectedSpeechEngine) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString("speech_engine", selectedSpeechEngine).apply()
+        if (selectedSpeechEngine == "voicevox" && !voicevoxReady) {
+            voicevoxStatus = "VOICEVOXを準備しています…"
+            runCatching { voicevoxSpeech.initialize() }
+                .onSuccess {
+                    voicevoxReady = true
+                    voicevoxStatus = "準備できました：VOICEVOX:春日部つむぎ"
+                }
+                .onFailure { error ->
+                    voicevoxStatus = "準備に失敗しました：${error.localizedMessage ?: error.javaClass.simpleName}"
+                }
+        }
     }
     LaunchedEffect(kokoroSpeech) {
         if (kokoroSpeech.hasModel()) {
@@ -949,15 +964,22 @@ private fun HiyoriApp() {    val context = LocalContext.current
     val speakWithSupertonic: suspend (String) -> Unit = { speechText ->
         val chunks = splitSupertonicSpeechText(speechText)
         check(chunks.isNotEmpty()) { "読み上げる文章がありません" }
-        if (selectedSpeechEngine == "kokoro") {
-            check(kokoroReady) { "Kokoro音声の準備ができていません" }
-            kokoroSpeech.speak(speechText, selectedKokoroVoiceName)
-        } else {
-            check(supertonicReady) { "Supertonic音声の準備ができていません" }
-            for (chunk in chunks) {
-                when (val generated = supertonicTts.generate(chunk, selectedSupertonicVoice)) {
-                    is GenerateResult.Success -> supertonicAudioPlayer.play(generated.wav)
-                    is GenerateResult.Error -> throw generated.cause
+        when (selectedSpeechEngine) {
+            "kokoro" -> {
+                check(kokoroReady) { "Kokoro音声の準備ができていません" }
+                kokoroSpeech.speak(speechText, selectedKokoroVoiceName)
+            }
+            "voicevox" -> {
+                check(voicevoxReady) { "VOICEVOX音声の準備ができていません" }
+                voicevoxSpeech.speak(speechText)
+            }
+            else -> {
+                check(supertonicReady) { "Supertonic音声の準備ができていません" }
+                for (chunk in chunks) {
+                    when (val generated = supertonicTts.generate(chunk, selectedSupertonicVoice)) {
+                        is GenerateResult.Success -> supertonicAudioPlayer.play(generated.wav)
+                        is GenerateResult.Error -> throw generated.cause
+                    }
                 }
             }
         }
@@ -1263,13 +1285,16 @@ private fun HiyoriApp() {    val context = LocalContext.current
 
     // 起動時の挨拶は、音声エンジンの準備ができたときに一度だけ再生する。
     // マイクや音声認識は自動で開始しない。
-    LaunchedEffect(supertonicReady, kokoroReady, selectedSupertonicVoiceName, speakReplies) {
-        if ((supertonicReady || kokoroReady) && !startupGreetingHandled) {
+    LaunchedEffect(supertonicReady, kokoroReady, voicevoxReady, selectedSupertonicVoiceName, speakReplies) {
+        if ((supertonicReady || kokoroReady || voicevoxReady) && !startupGreetingHandled) {
             startupGreetingHandled = true
             if (speakReplies) {
                 val safeCharacterName = truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }
                 val greeting = safeCharacterName + "です。こんにちは。今日は何をお話ししましょうか？"
-                val result = if (kokoroReady || supertonicReady) {
+                val result = if ((selectedSpeechEngine == "kokoro" && kokoroReady) ||
+                    (selectedSpeechEngine == "supertonic" && supertonicReady) ||
+                    (selectedSpeechEngine == "voicevox" && voicevoxReady)
+                ) {
                     runCatching {
                         isSpeaking = true
                         speakWithSupertonic(greeting)
@@ -1285,7 +1310,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                     isSpeaking = false
                     status = "起動時の挨拶を読み上げられませんでした。日本語音声の設定を確認してください"
                 } else {
-                    isSpeaking = !(supertonicReady || kokoroReady)
+                    isSpeaking = !(supertonicReady || kokoroReady || voicevoxReady)
                     status = "ひよりちゃんが挨拶しています"
                 }
             }
@@ -1351,10 +1376,10 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                         val reply = ChatMessage(nextId++.toInt(), response, false)
                                                         messages.add(reply)
                                                         val replySaved = persistMessages()
-                                                        if ((supertonicReady || kokoroReady) && speakReplies && !suppressNextReplySpeech) {
+                                                        if ((supertonicReady || kokoroReady || voicevoxReady) && speakReplies && !suppressNextReplySpeech) {
                                                             val speechText = prepareSpeechText(response)
                                                                 .ifBlank { "返事を画面に表示しました。内容を確認してください。" }
-                                                            val speechResult = if (kokoroReady || supertonicReady) {
+                                                            val speechResult = if (kokoroReady || supertonicReady || voicevoxReady) {
                                                                 runCatching {
                                                                     isSpeaking = true
                                                                     speakWithSupertonic(speechText)
@@ -2049,7 +2074,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             val previewText = voicePreviewText.trim().ifBlank {
                                 "こんにちは。${truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }}です。これからよろしくね。"
                             }
-                            if (kokoroReady || supertonicReady) {
+                            if (kokoroReady || supertonicReady || voicevoxReady) {
                                 scope.launch {
                                     isSpeaking = true
                                     status = "自然な声を試しています"
@@ -2085,6 +2110,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             if (isListening) discardNextSpeechResult = true
                             ttsEngine?.stop()
                             supertonicAudioPlayer.stop()
+                            voicevoxSpeech.stop()
                             kokoroSpeech.stop()
                             continuousVoice = false
                             shouldListenAgain = false
@@ -2132,6 +2158,23 @@ private fun HiyoriApp() {    val context = LocalContext.current
                         enabled = !isSpeaking && !continuousVoice && !isGenerating,
                         modifier = Modifier.weight(1f)
                     ) { Text((if (selectedSpeechEngine == "supertonic") "✓ " else "") + "Supertonic") }
+                    OutlinedButton(
+                        onClick = { selectedSpeechEngine = "voicevox" },
+                        enabled = !isSpeaking && !continuousVoice && !isGenerating,
+                        modifier = Modifier.weight(1f)
+                    ) { Text((if (selectedSpeechEngine == "voicevox") "✓ " else "") + "VOICEVOX") }
+                }
+                if (selectedSpeechEngine == "voicevox") {
+                    Text(
+                        voicevoxStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Text(
+                        "VOICEVOX:春日部つむぎ（端末内で合成・無料）",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
                 Text(
                     "ひよりちゃんの日本語女性音声（端末内AI・無料）",
