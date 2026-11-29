@@ -1304,7 +1304,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                     isSpeaking = false
                     status = "起動時の挨拶を読み上げられませんでした。日本語音声の設定を確認してください"
                 } else {
-                    isSpeaking = !(supertonicReady)
+                    isSpeaking = !(supertonicReady || kokoroReady)
                     status = "ひよりちゃんが挨拶しています"
                 }
             }
