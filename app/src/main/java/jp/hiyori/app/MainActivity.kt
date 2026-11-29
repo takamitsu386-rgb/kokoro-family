@@ -1382,7 +1382,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                         val reply = ChatMessage(nextId++.toInt(), response, false)
                                                         messages.add(reply)
                                                         val replySaved = persistMessages()
-                                                        if ((supertonicReady || kokoroReady || voicevoxReady) && speakReplies && !suppressNextReplySpeech) {
+                                                        if (selectedSpeechReady && speakReplies && !suppressNextReplySpeech) {
                                                             val speechText = prepareSpeechText(response)
                                                                 .ifBlank { "返事を画面に表示しました。内容を確認してください。" }
                                                             val speechResult = if (selectedSpeechReady) {
@@ -2080,7 +2080,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             val previewText = voicePreviewText.trim().ifBlank {
                                 "こんにちは。${truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }}です。これからよろしくね。"
                             }
-                            if (kokoroReady || supertonicReady || voicevoxReady) {
+                            if (selectedSpeechReady) {
                                 scope.launch {
                                     isSpeaking = true
                                     status = "自然な声を試しています"
@@ -2108,7 +2108,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                 }
                             }
                         },
-                        enabled = (supertonicReady || kokoroReady) && !continuousVoice && !isGenerating && !isListening && !isSpeaking
+                        enabled = selectedSpeechReady && !continuousVoice && !isGenerating && !isListening && !isSpeaking
                     ) { Text("声を試す") }
                     OutlinedButton(
                         onClick = {
@@ -2123,7 +2123,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             isSpeaking = false
                             status = "読み上げと連続会話を停止しました"
                         },
-                        enabled = supertonicReady || kokoroReady
+                        enabled = selectedSpeechReady
                     ) { Text("読み上げ停止") }
                     OutlinedButton(
                         onClick = {
@@ -2985,7 +2985,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                 val speechText = prepareSpeechText(message.text)
                                                     .ifBlank { "返事を画面に表示しました。内容を確認してください。" }
                                                 scope.launch {
-                                                    if (kokoroReady || supertonicReady) {
+                                                    if (selectedSpeechReady) {
                                                         isSpeaking = true
                                                         status = "自然な声で読み上げています"
                                                         val ok = runCatching { speakWithSupertonic(speechText) }.isSuccess
@@ -3005,7 +3005,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                     }
                                                 }
                                             },
-                                            enabled = (kokoroReady || supertonicReady) && !continuousVoice,
+                                            enabled = selectedSpeechReady && !continuousVoice,
                                             modifier = Modifier.padding(top = 0.dp)
                                         ) {
                                             Text("読み上げ", style = MaterialTheme.typography.labelSmall)
