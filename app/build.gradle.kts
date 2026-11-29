@@ -25,6 +25,12 @@ android {
         targetSdk = 36
         versionCode = 116
         versionName = "0.13.67"
+
+        // The first test device is Pixel 9 (64-bit ARM). Avoid packaging
+        // unused x86 and 32-bit native runtimes into this test APK.
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     compileOptions {
