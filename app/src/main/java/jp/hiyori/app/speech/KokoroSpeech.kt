@@ -154,50 +154,40 @@ class KokoroSpeech(private val context: Context) {
     }
 
     private fun play(samples: FloatArray, sampleRateHz: Int) {
+        require(sampleRateHz > 0) { "音声のサンプルレートが不正です" }
+        // PCM_FLOAT の端末差を避け、広く対応する PCM_16BIT で再生する。
+        val pcm16 = ShortArray(samples.size) { index ->
+            (samples[index].coerceIn(-1.0f, 1.0f) * Short.MAX_VALUE).toInt().toShort()
+        }
+        val minBufferBytes = AudioTrack.getMinBufferSize(sampleRateHz, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        check(minBufferBytes > 0) { "この端末では音声を再生できません（AudioTrack: $minBufferBytes）" }
         val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                    .setSampleRate(sampleRateHz)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(samples.size * Float.SIZE_BYTES)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sampleRateHz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setBufferSizeInBytes(maxOf(minBufferBytes, pcm16.size * Short.SIZE_BYTES))
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
         check(track.state == AudioTrack.STATE_INITIALIZED) {
             track.release()
-            "音声を再生できませんでした"
+            "音声を再生できませんでした（AudioTrack初期化失敗）"
         }
         activeTrack = track
         try {
-            val written = track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-            check(written == samples.size) { "音声データを再生機器に渡せませんでした" }
+            val written = track.write(pcm16, 0, pcm16.size, AudioTrack.WRITE_BLOCKING)
+            check(written == pcm16.size) { "音声データを再生機器に渡せませんでした（$written/${pcm16.size}）" }
+            track.setVolume(1.0f)
             track.play()
-            val deadline = SystemClock.elapsedRealtime() +
-                samples.size * 1000L / sampleRateHz + 2_000L
-            while (!stopRequested.get() &&
-                track.playbackHeadPosition < samples.size &&
-                SystemClock.elapsedRealtime() < deadline
-            ) {
+            val deadline = SystemClock.elapsedRealtime() + pcm16.size * 1000L / sampleRateHz + 3_000L
+            while (!stopRequested.get() && track.playbackHeadPosition < pcm16.size && SystemClock.elapsedRealtime() < deadline) {
                 SystemClock.sleep(20)
             }
+            check(stopRequested.get() || track.playbackHeadPosition >= pcm16.size) { "音声の再生がタイムアウトしました" }
         } finally {
             activeTrack = null
-            try {
-                track.stop()
-            } catch (_: IllegalStateException) {
-            }
+            try { track.stop() } catch (_: IllegalStateException) { }
             track.release()
         }
     }
-
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
