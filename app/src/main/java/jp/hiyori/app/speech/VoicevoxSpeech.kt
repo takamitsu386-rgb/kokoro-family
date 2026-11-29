@@ -41,7 +41,13 @@ class VoicevoxSpeech(context: Context) {
     suspend fun speak(text: String) = withContext(Dispatchers.IO) {
         require(text.isNotBlank()) { "読み上げる文章がありません" }
         val engine = checkNotNull(synthesizer) { "VOICEVOXの準備ができていません" }
-        val query = engine.createAudioQuery(text, TSUMUGI_STYLE_ID)
+        // 「ひより」単独のときだけ、最後の「り」にアクセント核を置く。
+        // ユーザー指定の語尾下降を反映し、ほかの文章の解析結果は変更しない。
+        val query = if (text.trim() == "ひより") {
+            engine.createAudioQueryFromKana("ヒヨ'リ", TSUMUGI_STYLE_ID)
+        } else {
+            engine.createAudioQuery(text, TSUMUGI_STYLE_ID)
+        }
         query.outputSamplingRate = SAMPLE_RATE
         query.outputStereo = false
         // A restrained pitch lift keeps the youthful tone without making it overly high.
