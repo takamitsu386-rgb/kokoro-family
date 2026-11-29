@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "jp.hiyori.app"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 36
         versionCode = 115
         versionName = "0.13.66"
@@ -74,6 +74,7 @@ dependencies {
     implementation("com.google.mlkit:genai-text-to-speech:1.0.0-alpha1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.26.0")
+    implementation("com.google.mediapipe:tasks-audio:1.2.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
