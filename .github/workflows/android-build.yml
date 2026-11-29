@@ -1,5 +1,6 @@
 name: Android build validation
 # Keep the Kokoro experiment branch covered by the same build checks.
+# Revalidate after speech playback and stop-flow updates.
 
 on:
   push:
