@@ -952,6 +952,12 @@ private fun HiyoriApp() {    val context = LocalContext.current
                 .getString("supertonic_voice", "F1") ?: "F1"
         )
     }
+    val selectedSpeechReady = when (selectedSpeechEngine) {
+        "kokoro" -> kokoroReady
+        "voicevox" -> voicevoxReady
+        else -> supertonicReady
+    }
+
     val selectedSupertonicVoice = runCatching {
         SupertonicVoice.valueOf(selectedSupertonicVoiceName)
     }.getOrDefault(SupertonicVoice.F1)
@@ -1285,8 +1291,8 @@ private fun HiyoriApp() {    val context = LocalContext.current
 
     // 起動時の挨拶は、音声エンジンの準備ができたときに一度だけ再生する。
     // マイクや音声認識は自動で開始しない。
-    LaunchedEffect(supertonicReady, kokoroReady, voicevoxReady, selectedSupertonicVoiceName, speakReplies) {
-        if ((supertonicReady || kokoroReady || voicevoxReady) && !startupGreetingHandled) {
+    LaunchedEffect(selectedSpeechReady, selectedSupertonicVoiceName, speakReplies) {
+        if (selectedSpeechReady && !startupGreetingHandled) {
             startupGreetingHandled = true
             if (speakReplies) {
                 val safeCharacterName = truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }
@@ -1310,7 +1316,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                     isSpeaking = false
                     status = "起動時の挨拶を読み上げられませんでした。日本語音声の設定を確認してください"
                 } else {
-                    isSpeaking = !(supertonicReady || kokoroReady || voicevoxReady)
+                    isSpeaking = !selectedSpeechReady
                     status = "ひよりちゃんが挨拶しています"
                 }
             }
@@ -1379,7 +1385,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                         if ((supertonicReady || kokoroReady || voicevoxReady) && speakReplies && !suppressNextReplySpeech) {
                                                             val speechText = prepareSpeechText(response)
                                                                 .ifBlank { "返事を画面に表示しました。内容を確認してください。" }
-                                                            val speechResult = if (kokoroReady || supertonicReady || voicevoxReady) {
+                                                            val speechResult = if (selectedSpeechReady) {
                                                                 runCatching {
                                                                     isSpeaking = true
                                                                     speakWithSupertonic(speechText)
