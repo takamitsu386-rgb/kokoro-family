@@ -85,7 +85,11 @@ class GoogleGenAiSpeech {
             val written = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
             check(written == pcm.size) { "Google音声を再生キューに渡せませんでした" }
             // Keep speaking rate unchanged while adjusting pitch on the PCM output.
-            track.setPlaybackParams(PlaybackParams().setPitch(pitch.coerceIn(0.8f, 1.2f)))
+            runCatching {
+                track.setPlaybackParams(
+                    PlaybackParams().setSpeed(1.0f).setPitch(pitch.coerceIn(0.8f, 1.2f))
+                )
+            }
             track.play()
             val sampleCount = pcm.size / 2
             while (track.playbackHeadPosition < sampleCount &&
