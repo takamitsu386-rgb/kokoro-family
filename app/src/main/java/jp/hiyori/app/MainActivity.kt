@@ -302,6 +302,7 @@ private const val MESSAGES_KEY = "messages"
 private const val AUTO_SEND_VOICE_KEY = "auto_send_voice"
 private const val SPEAK_REPLIES_KEY = "speak_replies"
 private const val SPEECH_RATE_KEY = "speech_rate"
+private const val SPEECH_PITCH_KEY = "speech_pitch"
 private const val CHAT_TEXT_SIZE_KEY = "chat_text_size"
 private const val SPEAKING_STYLE_KEY = "speaking_style"
 private const val RESPONSE_LENGTH_KEY = "response_length"
@@ -900,7 +901,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
     var selectedSpeechEngine by remember(context) {
         mutableStateOf(
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString("speech_engine", "kokoro") ?: "kokoro"
+                .getString("speech_engine", "android") ?: "android"
         )
     }
     LaunchedEffect(selectedSpeechEngine) {
@@ -953,6 +954,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
         )
     }
     val selectedSpeechReady = when (selectedSpeechEngine) {
+        "android" -> ttsReady
         "kokoro" -> kokoroReady
         "voicevox" -> voicevoxReady
         else -> supertonicReady
@@ -978,6 +980,13 @@ private fun HiyoriApp() {    val context = LocalContext.current
             "voicevox" -> {
                 check(voicevoxReady) { "VOICEVOX音声の準備ができていません" }
                 for (chunk in chunks) voicevoxSpeech.speak(chunk)
+            }
+            "android" -> {
+                val engine = ttsEngine ?: error("Androidの日本語音声を準備できていません")
+                check(ttsReady) { "Androidの日本語音声を準備できていません" }
+                check(speakTextInChunks(engine, speechText, "hiyori_android_${System.currentTimeMillis()}") == TextToSpeech.SUCCESS) {
+                    "Androidの読み上げを開始できませんでした"
+                }
             }
             else -> {
                 check(supertonicReady) { "Supertonic音声の準備ができていません" }
@@ -1120,6 +1129,12 @@ private fun HiyoriApp() {    val context = LocalContext.current
                 .getFloat(SPEECH_RATE_KEY, 1.0f).coerceIn(0.75f, 1.25f)
         )
     }
+    var speechPitch by remember(context) {
+        mutableStateOf(
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getFloat(SPEECH_PITCH_KEY, 1.0f).coerceIn(0.75f, 1.25f)
+        )
+    }
     var japaneseVoices by remember { mutableStateOf<List<Voice>>(emptyList()) }
     var selectedVoiceName by remember(context) {
         mutableStateOf(
@@ -1155,6 +1170,12 @@ private fun HiyoriApp() {    val context = LocalContext.current
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putFloat(SPEECH_RATE_KEY, speechRate).apply()
         ttsEngine?.setSpeechRate(speechRate)
+    }
+
+    LaunchedEffect(speechPitch, ttsEngine) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putFloat(SPEECH_PITCH_KEY, speechPitch).apply()
+        ttsEngine?.setPitch(speechPitch)
     }
 
     var continuousVoice by remember { mutableStateOf(false) }
@@ -1214,6 +1235,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
             if (result == TextToSpeech.SUCCESS) {
                 val languageResult = engine?.setLanguage(Locale.JAPAN)
                 engine?.setSpeechRate(speechRate)
+                engine?.setPitch(speechPitch)
                 japaneseVoices = runCatching {
                     engine?.voices.orEmpty()
                         .filter { it.locale.language == "ja" }
@@ -1408,11 +1430,11 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                                 status = "返事は届きましたが、音声の再生に失敗しました"
                                                             } else {
                                                                 status = if (responseWasTruncated) "返事が届きました（長文のため末尾を省略しました）" else "${truncateAtUtf16Boundary(characterName.trim(), 20).ifBlank { "ひよりちゃん" }}から返事が届きました"
-                                                                if (continuousVoice) shouldListenAgain = true
+                                                                if (continuousVoice && selectedSpeechEngine != "android") shouldListenAgain = true
                                                             }
                                                         } else {
                                                             if (suppressNextReplySpeech) suppressNextReplySpeech = false
-                                                            status = if (speakReplies && !supertonicReady && !kokoroReady) {
+                                                            status = if (speakReplies && !selectedSpeechReady) {
                                                                 continuousVoice = false
                                                                 shouldListenAgain = false
                                                                 "返事は届きましたが、日本語の読み上げ音声が準備できていません。連続会話を停止しました。Androidのテキスト読み上げ設定を確認してください"
@@ -2169,6 +2191,30 @@ private fun HiyoriApp() {    val context = LocalContext.current
                         enabled = !isSpeaking && !continuousVoice && !isGenerating,
                         modifier = Modifier.weight(1f)
                     ) { Text((if (selectedSpeechEngine == "voicevox") "✓ " else "") + "VOICEVOX") }
+                }
+                OutlinedButton(
+                    onClick = { selectedSpeechEngine = "android" },
+                    enabled = !isSpeaking && !continuousVoice && !isGenerating,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                ) { Text((if (selectedSpeechEngine == "android") "✓ " else "") + "Androidの日本語音声（追加ダウンロード不要）") }
+                if (selectedSpeechEngine == "android") {
+                    Text(
+                        "端末のja-JP音声を使います。女性音声の有無や声質は、Androidの読み上げエンジンにより異なります。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Text("声の種類（高さ）", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0.9f to "やわらかめ", 1.0f to "標準", 1.15f to "高め").forEach { (pitch, label) ->
+                            OutlinedButton(
+                                onClick = { speechPitch = pitch },
+                                enabled = !isSpeaking && !continuousVoice,
+                                modifier = Modifier.weight(1f)
+                            ) { Text((if (kotlin.math.abs(speechPitch - pitch) < 0.01f) "✓ " else "") + label) }
+                        }
+                    }
+                    Text("選んだ高さは返事と試聴の両方に反映されます。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (selectedSpeechEngine == "voicevox") {
                     Text(
@@ -3098,7 +3144,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                     supertonicAudioPlayer.stop()
                                     kokoroSpeech.stop()
                                     status = "連続会話を停止しました"
-                                } else if (!speakReplies || (!supertonicReady && !kokoroReady)) {
+                                } else if (!speakReplies || !selectedSpeechReady) {
                                     status = "連続会話には返事の読み上げが必要です。読み上げONと音声準備を確認してください"
                                 } else {
                                     continuousVoice = true
