@@ -1119,7 +1119,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
     }
 
     // Android標準TextToSpeechの声の高さ。自然音声モデル側の声質設定とは独立。
-    LaunchedEffect(speechPitch, ttsEngine) {
+    LaunchedEffect(speechPitch, ttsEngine, selectedVoiceName) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putFloat(SPEECH_PITCH_KEY, speechPitch).apply()
         ttsEngine?.setPitch(speechPitch)
@@ -2369,7 +2369,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                         enabled = ttsReady
                     ) {
                         Text(
-                            "声の高さ：" + when {
+                            "標準音声の高さ：" + when {
                                 speechPitch < 0.9f -> "低め"
                                 speechPitch < 1.1f -> "標準"
                                 else -> "高め"
@@ -2378,7 +2378,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                     }
                 }
                 Text(
-                    "各ボタンを押すたびに設定が順番に切り替わります。話し方・返答の長さは次の返答から、文字サイズは会話表示に反映されます。読み上げ速度は音声再生に反映されます。",
+                    "各ボタンを押すたびに設定が順番に切り替わります。話し方・返答の長さは次の返答から、文字サイズは会話表示に反映されます。読み上げ速度は音声再生に反映されます。声の高さはAndroid標準音声に適用され、Google生成AI音声・Supertonic音声には適用されません。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
