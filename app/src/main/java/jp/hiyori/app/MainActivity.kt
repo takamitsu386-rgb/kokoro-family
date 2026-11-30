@@ -931,15 +931,15 @@ private fun HiyoriApp() {    val context = LocalContext.current
             .edit().putString("supertonic_voice", selectedSupertonicVoiceName).apply()
     }
 
-    val speakWithSupertonic: suspend (String) -> Unit = { speechText ->
+    val speakWithSupertonic: suspend (String, Float) -> Unit = { speechText, pitch ->
         val chunks = splitSupertonicSpeechText(speechText)
         check(chunks.isNotEmpty()) { "読み上げる文章がありません" }
         if (googleGenAiReady && googleFemaleVoice != null) {
-            googleGenAiSpeech.speak(speechText, googleFemaleVoice!!)
+            googleGenAiSpeech.speak(speechText, googleFemaleVoice!!, pitch)
         } else {
             for (chunk in chunks) {
                 when (val generated = supertonicTts.generate(chunk, selectedSupertonicVoice)) {
-                    is GenerateResult.Success -> supertonicAudioPlayer.play(generated.wav)
+                    is GenerateResult.Success -> supertonicAudioPlayer.play(generated.wav, pitch)
                     is GenerateResult.Error -> throw generated.cause
                 }
             }
@@ -1267,7 +1267,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                 val result = if (supertonicReady || googleGenAiReady) {
                     runCatching {
                         isSpeaking = true
-                        speakWithSupertonic(greeting)
+                        speakWithSupertonic(greeting, speechPitch)
                         isSpeaking = false
                         TextToSpeech.SUCCESS
                     }.getOrDefault(TextToSpeech.ERROR)
@@ -1343,7 +1343,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                             val speechResult = if (supertonicReady || googleGenAiReady) {
                                                                 runCatching {
                                                                     isSpeaking = true
-                                                                    speakWithSupertonic(speechText)
+                                                                    speakWithSupertonic(speechText, speechPitch)
                                                                     isSpeaking = false
                                                                     TextToSpeech.SUCCESS
                                                                 }.getOrDefault(TextToSpeech.ERROR)
@@ -2034,7 +2034,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                 scope.launch {
                                     isSpeaking = true
                                     status = "自然な声を試しています"
-                                    val ok = runCatching { speakWithSupertonic(previewText) }.isSuccess
+                                    val ok = runCatching { speakWithSupertonic(previewText, speechPitch) }.isSuccess
                                     isSpeaking = false
                                     status = if (ok) "自然な声の試聴が終わりました" else "自然な声を再生できませんでした"
                                 }
@@ -2366,10 +2366,10 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                 else -> 0.8f
                             }
                         },
-                        enabled = ttsReady
+                        enabled = ttsReady || supertonicReady || googleGenAiReady
                     ) {
                         Text(
-                            "標準音声の高さ：" + when {
+                            "声の高さ：" + when {
                                 speechPitch < 0.9f -> "低め"
                                 speechPitch < 1.1f -> "標準"
                                 else -> "高め"
@@ -2378,7 +2378,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                     }
                 }
                 Text(
-                    "各ボタンを押すたびに設定が順番に切り替わります。話し方・返答の長さは次の返答から、文字サイズは会話表示に反映されます。読み上げ速度は音声再生に反映されます。声の高さはAndroid標準音声に適用され、Google生成AI音声・Supertonic音声には適用されません。",
+                    "各ボタンを押すたびに設定が順番に切り替わります。話し方・返答の長さは次の返答から、文字サイズは会話表示に反映されます。読み上げ速度は音声再生に反映されます。声の高さはAndroid標準音声・Google生成AI音声・Supertonic音声に適用されます。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -2926,7 +2926,7 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                     if (supertonicReady || googleGenAiReady) {
                                                         isSpeaking = true
                                                         status = "自然な声で読み上げています"
-                                                        val ok = runCatching { speakWithSupertonic(speechText) }.isSuccess
+                                                        val ok = runCatching { speakWithSupertonic(speechText, speechPitch) }.isSuccess
                                                         isSpeaking = false
                                                         status = if (ok) "読み上げが終わりました" else "新しい音声で読み上げられませんでした"
                                                     } else {
