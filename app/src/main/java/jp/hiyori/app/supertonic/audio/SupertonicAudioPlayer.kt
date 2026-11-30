@@ -3,6 +3,7 @@ package jp.hiyori.app.supertonic.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -11,7 +12,7 @@ import kotlinx.coroutines.withContext
 class SupertonicAudioPlayer {
     @Volatile private var activeTrack: AudioTrack? = null
 
-    suspend fun play(wav: ByteArray) = withContext(Dispatchers.IO) {
+    suspend fun play(wav: ByteArray, pitch: Float = 1.0f) = withContext(Dispatchers.IO) {
         require(wav.size > 44) { "音声データが空です" }
         val pcm = wav.copyOfRange(44, wav.size)
         val sampleCount = pcm.size / 2
@@ -37,6 +38,8 @@ class SupertonicAudioPlayer {
             .build()
         activeTrack = track
         try {
+            // PlaybackParams adjusts pitch without changing the playback speed.
+            track.setPlaybackParams(PlaybackParams().setPitch(pitch.coerceIn(0.8f, 1.2f)))
             val written = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
             check(written == pcm.size) { "音声データを再生キューに渡せませんでした" }
             track.play()
