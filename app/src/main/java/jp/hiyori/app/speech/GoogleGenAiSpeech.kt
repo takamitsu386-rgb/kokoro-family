@@ -3,6 +3,7 @@ package jp.hiyori.app.speech
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.texttospeech.SpeechSynthesis
@@ -36,7 +37,7 @@ class GoogleGenAiSpeech {
 
     fun download(voice: VoiceInfo): Flow<DownloadStatus> = synthesizer.download(voice)
 
-    suspend fun speak(text: String, voice: VoiceInfo) = withContext(Dispatchers.IO) {
+    suspend fun speak(text: String, voice: VoiceInfo, pitch: Float = 1.0f) = withContext(Dispatchers.IO) {
         val request = SpeechSynthesizerRequest(
             input = SpeechSynthesizerRequest.Input.Text(text, voice),
             audioAttributes = AudioAttributes.Builder()
@@ -55,10 +56,10 @@ class GoogleGenAiSpeech {
         }
         val pcm = output.toByteArray()
         check(pcm.isNotEmpty()) { "Google音声データが空でした" }
-        playPcm(pcm)
+        playPcm(pcm, pitch)
     }
 
-    private fun playPcm(pcm: ByteArray) {
+    private fun playPcm(pcm: ByteArray, pitch: Float) {
         val sampleRate = 24000
         val minBuffer = AudioTrack.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -83,6 +84,8 @@ class GoogleGenAiSpeech {
         try {
             val written = track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
             check(written == pcm.size) { "Google音声を再生キューに渡せませんでした" }
+            // Keep speaking rate unchanged while adjusting pitch on the PCM output.
+            track.setPlaybackParams(PlaybackParams().setPitch(pitch.coerceIn(0.8f, 1.2f)))
             track.play()
             val sampleCount = pcm.size / 2
             while (track.playbackHeadPosition < sampleCount &&
