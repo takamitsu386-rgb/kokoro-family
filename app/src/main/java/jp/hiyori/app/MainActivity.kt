@@ -301,6 +301,7 @@ private const val MESSAGES_KEY = "messages"
 private const val AUTO_SEND_VOICE_KEY = "auto_send_voice"
 private const val SPEAK_REPLIES_KEY = "speak_replies"
 private const val SPEECH_RATE_KEY = "speech_rate"
+private const val SPEECH_PITCH_KEY = "speech_pitch"
 private const val CHAT_TEXT_SIZE_KEY = "chat_text_size"
 private const val SPEAKING_STYLE_KEY = "speaking_style"
 private const val RESPONSE_LENGTH_KEY = "response_length"
@@ -397,7 +398,6 @@ private fun backupChecksum(items: JSONArray): String {
         .digest(items.toString().toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { byte -> "%02x".format(byte) }
 }
-
 private fun createBackup(messages: List<ChatMessage>, enforceSizeLimit: Boolean = true): String {
     val items = JSONArray()
     messages.forEach { message ->
@@ -1075,6 +1075,12 @@ private fun HiyoriApp() {    val context = LocalContext.current
                 .getFloat(SPEECH_RATE_KEY, 1.0f).coerceIn(0.75f, 1.25f)
         )
     }
+    var speechPitch by remember(context) {
+        mutableStateOf(
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getFloat(SPEECH_PITCH_KEY, 1.0f).coerceIn(0.8f, 1.2f)
+        )
+    }
     var japaneseVoices by remember { mutableStateOf<List<Voice>>(emptyList()) }
     var selectedVoiceName by remember(context) {
         mutableStateOf(
@@ -1110,6 +1116,13 @@ private fun HiyoriApp() {    val context = LocalContext.current
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putFloat(SPEECH_RATE_KEY, speechRate).apply()
         ttsEngine?.setSpeechRate(speechRate)
+    }
+
+    // Android標準TextToSpeechの声の高さ。自然音声モデル側の声質設定とは独立。
+    LaunchedEffect(speechPitch, ttsEngine, selectedVoiceName) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putFloat(SPEECH_PITCH_KEY, speechPitch).apply()
+        ttsEngine?.setPitch(speechPitch)
     }
 
     var continuousVoice by remember { mutableStateOf(false) }
@@ -2345,9 +2358,27 @@ private fun HiyoriApp() {    val context = LocalContext.current
                             }
                         )
                     }
+                    OutlinedButton(
+                        onClick = {
+                            speechPitch = when {
+                                speechPitch < 0.9f -> 1.0f
+                                speechPitch < 1.1f -> 1.2f
+                                else -> 0.8f
+                            }
+                        },
+                        enabled = ttsReady
+                    ) {
+                        Text(
+                            "標準音声の高さ：" + when {
+                                speechPitch < 0.9f -> "低め"
+                                speechPitch < 1.1f -> "標準"
+                                else -> "高め"
+                            }
+                        )
+                    }
                 }
                 Text(
-                    "各ボタンを押すたびに設定が順番に切り替わります。話し方・返答の長さは次の返答から、文字サイズは会話表示に反映されます。読み上げ速度は音声再生に反映されます。",
+                    "各ボタンを押すたびに設定が順番に切り替わります。話し方・返答の長さは次の返答から、文字サイズは会話表示に反映されます。読み上げ速度は音声再生に反映されます。声の高さはAndroid標準音声に適用され、Google生成AI音声・Supertonic音声には適用されません。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
