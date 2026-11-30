@@ -50,10 +50,8 @@ class VoicevoxSpeech(context: Context) {
         }
         query.outputSamplingRate = SAMPLE_RATE
         query.outputStereo = false
-        // A restrained pitch lift keeps the youthful tone without making it overly high.
-        // A slightly narrower intonation range gives the character a calmer delivery.
-        query.pitchScale = 0.02
-        query.intonationScale = 0.95
+        // Keep VOICEVOX's native pitch and intonation defaults.
+        // Avoid narrowing the Japanese pitch movement, which can make speech sound flat.
         val wav = engine.synthesis(query, TSUMUGI_STYLE_ID).perform()
         playWav(wav)
     }
