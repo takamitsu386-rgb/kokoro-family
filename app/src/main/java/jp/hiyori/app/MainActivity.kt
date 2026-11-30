@@ -1343,9 +1343,14 @@ private fun HiyoriApp() {    val context = LocalContext.current
                                                             val speechResult = if (supertonicReady || googleGenAiReady) {
                                                                 runCatching {
                                                                     isSpeaking = true
-                                                                    speakWithSupertonic(speechText, speechPitch)
-                                                                    isSpeaking = false
-                                                                    TextToSpeech.SUCCESS
+                                                                    try {
+                                                                        speakWithSupertonic(speechText, speechPitch)
+                                                                        // 自然音声の再生完了後も、連続会話なら次の聞き取りへ進む。
+                                                                        if (continuousVoice) shouldListenAgain = true
+                                                                        TextToSpeech.SUCCESS
+                                                                    } finally {
+                                                                        isSpeaking = false
+                                                                    }
                                                                 }.getOrDefault(TextToSpeech.ERROR)
                                                             } else {
                                                                 ttsEngine?.let { engine ->
